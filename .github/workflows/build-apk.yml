@@ -11,14 +11,6 @@ on:
         description: 'Package Name'
         required: true
         default: 'com.apkfactory.app'
-      version_name:
-        description: 'Version Name'
-        required: false
-        default: '1.0.0'
-      version_code:
-        description: 'Version Code'
-        required: false
-        default: '1'
       mode:
         description: 'Content Mode (html or url)'
         required: true
@@ -50,345 +42,335 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Accept Android SDK Licenses (Built-in Runner SDK)
-        run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          echo "ANDROID_HOME=$SDK_DIR" >> $GITHUB_ENV
-          mkdir -p "$SDK_DIR/licenses"
-          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK_DIR/licenses/android-sdk-license"
-          printf "\n84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_DIR/licenses/android-sdk-preview-license"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Setup Gradle 8.4
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.4'
+      - name: Setup Persistent Signing Keystore (Anti-Bentrok Update)
+        run: |
+          mkdir -p signing
+          if [ ! -f "signing/apkfactory.jks" ]; then
+            keytool -genkeypair -v -keystore signing/apkfactory.jks -alias apkfactory -keyalg RSA -keysize 2048 -validity 10000 -storepass apkfactory123 -keypass apkfactory123 -dname "CN=APKFactory, OU=Mobile, O=APKFactory, L=Jakarta, S=ID, C=ID"
+            git config user.name "APK Factory Bot"
+            git config user.email "bot@apkfactory.local"
+            git add signing/apkfactory.jks
+            git commit -m "Save persistent signing keystore for seamless app updates"
+            git push
+          fi
 
       - name: Generate Native Android WebView Project
-        env:
-          INPUT_APP_NAME: ${{ inputs.app_name }}
-          INPUT_PACKAGE_NAME: ${{ inputs.package_name }}
-          INPUT_VERSION_NAME: ${{ inputs.version_name }}
-          INPUT_VERSION_CODE: ${{ inputs.version_code }}
-          INPUT_MODE: ${{ inputs.mode }}
-          INPUT_TARGET_URL: ${{ inputs.target_url }}
-          INPUT_ORIENTATION: ${{ inputs.orientation }}
-          INPUT_FULLSCREEN: ${{ inputs.fullscreen }}
         run: |
-          cat << 'PYEOF' > generate_project.py
-          import os, shutil, base64, textwrap, xml.sax.saxutils as saxutils
+          mkdir -p app/src/main/java/com/wrapper/webview
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/mipmap-xxxhdpi
+          mkdir -p app/src/main/assets
 
-          os.makedirs('app/src/main/java/com/wrapper/webview', exist_ok=True)
-          os.makedirs('app/src/main/res/layout', exist_ok=True)
-          os.makedirs('app/src/main/res/values', exist_ok=True)
-          os.makedirs('app/src/main/res/mipmap-xxxhdpi', exist_ok=True)
-          os.makedirs('app/src/main/assets', exist_ok=True)
+          if [ -f "payload/index.b64" ]; then
+            base64 -d payload/index.b64 > app/src/main/assets/index.html
+          elif [ -f "payload/index.html" ]; then
+            cp payload/index.html app/src/main/assets/index.html
+          fi
 
-          if os.path.exists('payload/index.b64'):
-              with open('payload/index.b64', 'rb') as f:
-                  raw = base64.b64decode(f.read())
-              with open('app/src/main/assets/index.html', 'wb') as out:
-                  out.write(raw)
-          elif os.path.exists('payload/index.html'):
-              shutil.copy('payload/index.html', 'app/src/main/assets/index.html')
+          if [ -f "payload/icon.png" ]; then
+            cp payload/icon.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          else
+            echo "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" | base64 -d > app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          fi
 
-          if os.path.exists('payload/icon.png'):
-              shutil.copy('payload/icon.png', 'app/src/main/res/mipmap-xxxhdpi/ic_launcher.png')
-          else:
-              fallback_png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
-              with open('app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', 'wb') as f:
-                  f.write(fallback_png)
+          cat << 'EOF' > settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "WebWrapper"
+          include ':app'
+          EOF
 
-          app_name = saxutils.escape(os.environ.get('INPUT_APP_NAME', 'My Web App'))
-          pkg_name = os.environ.get('INPUT_PACKAGE_NAME', 'com.apkfactory.app')
-          ver_name = os.environ.get('INPUT_VERSION_NAME', '1.0.0').replace('"', '')
-          try:
-              ver_code = max(1, int(os.environ.get('INPUT_VERSION_CODE', '1')))
-          except ValueError:
-              ver_code = 1
-          mode = os.environ.get('INPUT_MODE', 'html')
-          target_url = os.environ.get('INPUT_TARGET_URL', 'https://example.com').replace('\\', '\\\\').replace('"', '\\"')
-          orientation = os.environ.get('INPUT_ORIENTATION', 'unspecified')
-          fullscreen = os.environ.get('INPUT_FULLSCREEN', 'false')
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+          }
+          EOF
 
-          with open('settings.gradle', 'w') as f:
-              f.write(textwrap.dedent('''\
-                  pluginManagement {
-                      repositories {
-                          google()
-                          mavenCentral()
-                          gradlePluginPortal()
-                      }
-                  }
-                  dependencyResolutionManagement {
-                      repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-                      repositories {
-                          google()
-                          mavenCentral()
-                      }
-                  }
-                  rootProject.name = "WebWrapper"
-                  include ':app'
-              '''))
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
 
-          with open('build.gradle', 'w') as f:
-              f.write(textwrap.dedent('''\
-                  plugins {
-                      id 'com.android.application' version '8.2.2' apply false
-                  }
-              '''))
+          cat << EOF > app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.wrapper.webview'
+              compileSdk 34
 
-          with open('gradle.properties', 'w') as f:
-              f.write(textwrap.dedent('''\
-                  org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-                  android.useAndroidX=true
-                  android.nonTransitiveRClass=true
-              '''))
-
-          with open('app/build.gradle', 'w') as f:
-              f.write(textwrap.dedent(f'''\
-                  plugins {{
-                      id 'com.android.application'
-                  }}
-                  android {{
-                      namespace 'com.wrapper.webview'
-                      compileSdk 34
-                      defaultConfig {{
-                          applicationId "{pkg_name}"
-                          minSdk 23
-                          targetSdk 34
-                          versionCode {ver_code}
-                          versionName "{ver_name}"
-                      }}
-                      buildTypes {{
-                          release {{
-                              minifyEnabled false
-                              signingConfig signingConfigs.debug
-                          }}
-                      }}
-                      compileOptions {{
-                          sourceCompatibility JavaVersion.VERSION_17
-                          targetCompatibility JavaVersion.VERSION_17
-                      }}
-                  }}
-                  dependencies {{
-                      implementation 'androidx.appcompat:appcompat:1.6.1'
-                      implementation 'androidx.webkit:webkit:1.10.0'
-                  }}
-              '''))
-
-          with open('app/src/main/res/values/strings.xml', 'w', encoding='utf-8') as f:
-              f.write(textwrap.dedent(f'''\
-                  <?xml version="1.0" encoding="utf-8"?>
-                  <resources>
-                      <string name="app_name">{app_name}</string>
-                  </resources>
-              '''))
-
-          with open('app/src/main/AndroidManifest.xml', 'w', encoding='utf-8') as f:
-              f.write(textwrap.dedent(f'''\
-                  <?xml version="1.0" encoding="utf-8"?>
-                  <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-                      <uses-permission android:name="android.permission.INTERNET" />
-                      <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-                      <uses-permission android:name="android.permission.CAMERA" />
-                      <uses-permission android:name="android.permission.RECORD_AUDIO" />
-                      <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-                      <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-                      <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-                      <application
-                          android:allowBackup="true"
-                          android:icon="@mipmap/ic_launcher"
-                          android:label="@string/app_name"
-                          android:usesCleartextTraffic="true"
-                          android:hardwareAccelerated="true"
-                          android:theme="@style/Theme.AppCompat.NoActionBar">
-                          <activity
-                              android:name=".MainActivity"
-                              android:exported="true"
-                              android:screenOrientation="{orientation}"
-                              android:configChanges="orientation|screenSize|keyboardHidden">
-                              <intent-filter>
-                                  <action android:name="android.intent.action.MAIN" />
-                                  <category android:name="android.intent.category.LAUNCHER" />
-                              </intent-filter>
-                          </activity>
-                      </application>
-                  </manifest>
-              '''))
-
-          java_template = textwrap.dedent('''\
-              package com.wrapper.webview;
-
-              import android.annotation.SuppressLint;
-              import android.app.Activity;
-              import android.app.DownloadManager;
-              import android.content.Intent;
-              import android.net.Uri;
-              import android.os.Bundle;
-              import android.os.Environment;
-              import android.view.View;
-              import android.view.WindowManager;
-              import android.webkit.CookieManager;
-              import android.webkit.GeolocationPermissions;
-              import android.webkit.PermissionRequest;
-              import android.webkit.URLUtil;
-              import android.webkit.ValueCallback;
-              import android.webkit.WebChromeClient;
-              import android.webkit.WebResourceRequest;
-              import android.webkit.WebSettings;
-              import android.webkit.WebView;
-              import android.webkit.WebViewClient;
-              import android.widget.Toast;
-              import androidx.appcompat.app.AppCompatActivity;
-
-              public class MainActivity extends AppCompatActivity {
-                  private WebView webView;
-                  private ValueCallback<Uri[]> filePathCallback;
-                  private static final int FILE_CHOOSER_RESULT_CODE = 1001;
-
-                  @SuppressLint("SetJavaScriptEnabled")
-                  @Override
-                  protected void onCreate(Bundle savedInstanceState) {
-                      super.onCreate(savedInstanceState);
-                      boolean isFullscreen = Boolean.parseBoolean("__FULLSCREEN__");
-                      if (isFullscreen) {
-                          getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                          getWindow().getDecorView().setSystemUiVisibility(
-                              View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
-                              View.SYSTEM_UI_FLAG_FULLSCREEN |
-                              View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                          );
-                      }
-                      webView = new WebView(this);
-                      setContentView(webView);
-                      WebSettings settings = webView.getSettings();
-                      settings.setJavaScriptEnabled(true);
-                      settings.setDomStorageEnabled(true);
-                      settings.setDatabaseEnabled(true);
-                      settings.setAllowFileAccess(true);
-                      settings.setAllowContentAccess(true);
-                      settings.setAllowFileAccessFromFileURLs(true);
-                      settings.setAllowUniversalAccessFromFileURLs(true);
-                      settings.setMediaPlaybackRequiresUserGesture(false);
-                      settings.setLoadWithOverviewMode(true);
-                      settings.setUseWideViewPort(true);
-                      settings.setSupportZoom(true);
-                      settings.setBuiltInZoomControls(true);
-                      settings.setDisplayZoomControls(false);
-                      settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-                      CookieManager.getInstance().setAcceptCookie(true);
-                      CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
-                      webView.setWebViewClient(new WebViewClient() {
-                          @Override
-                          public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                              String url = request.getUrl().toString();
-                              if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
-                                  return false;
-                              }
-                              try {
-                                  startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                              } catch (Exception ignored) {}
-                              return true;
-                          }
-                      });
-                      webView.setWebChromeClient(new WebChromeClient() {
-                          @Override
-                          public void onPermissionRequest(final PermissionRequest request) {
-                              runOnUiThread(() -> request.grant(request.getResources()));
-                          }
-                          @Override
-                          public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                              callback.invoke(origin, true, false);
-                          }
-                          @Override
-                          public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
-                              MainActivity.this.filePathCallback = filePathCallback;
-                              try {
-                                  startActivityForResult(fileChooserParams.createIntent(), FILE_CHOOSER_RESULT_CODE);
-                              } catch (Exception e) {
-                                  MainActivity.this.filePathCallback = null;
-                                  return false;
-                              }
-                              return true;
-                          }
-                      });
-                      webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
-                          try {
-                              DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-                              request.setMimeType(mimeType);
-                              String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                              request.setTitle(fileName);
-                              request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                              request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-                              DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                              if (dm != null) {
-                                  dm.enqueue(request);
-                                  Toast.makeText(getApplicationContext(), "Mengunduh " + fileName, Toast.LENGTH_SHORT).show();
-                              }
-                          } catch (Exception e) {
-                              Toast.makeText(getApplicationContext(), "Gagal mengunduh file", Toast.LENGTH_SHORT).show();
-                          }
-                      });
-                      String mode = "__MODE__";
-                      if ("url".equals(mode)) {
-                          webView.loadUrl("__TARGET_URL__");
-                      } else {
-                          webView.loadUrl("file:///android_asset/index.html");
-                      }
-                  }
-                  @Override
-                  protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-                      if (requestCode == FILE_CHOOSER_RESULT_CODE && filePathCallback != null) {
-                          Uri[] results = null;
-                          if (resultCode == Activity.RESULT_OK && data != null && data.getDataString() != null) {
-                              results = new Uri[]{Uri.parse(data.getDataString())};
-                          }
-                          filePathCallback.onReceiveValue(results);
-                          filePathCallback = null;
-                      } else {
-                          super.onActivityResult(requestCode, resultCode, data);
-                      }
-                  }
-                  @Override
-                  public void onBackPressed() {
-                      if (webView.canGoBack()) { webView.goBack(); } else { super.onBackPressed(); }
+              defaultConfig {
+                  applicationId "${{ inputs.package_name }}"
+                  minSdk 23
+                  targetSdk 34
+                  versionCode ${{ inputs.build_id }}
+                  versionName "1.0.${{ inputs.build_id }}"
+              }
+              signingConfigs {
+                  persistentRelease {
+                      storeFile file("../signing/apkfactory.jks")
+                      storePassword "apkfactory123"
+                      keyAlias "apkfactory"
+                      keyPassword "apkfactory123"
                   }
               }
-          ''')
-          java_code = (java_template
-              .replace('__FULLSCREEN__', fullscreen)
-              .replace('__MODE__', mode)
-              .replace('__TARGET_URL__', target_url))
-          with open('app/src/main/java/com/wrapper/webview/MainActivity.java', 'w', encoding='utf-8') as f:
-              f.write(java_code)
-          PYEOF
-          python3 -c "import pathlib, textwrap; p = pathlib.Path('generate_project.py'); p.write_text(textwrap.dedent(p.read_text()))"
-          python3 generate_project.py
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.persistentRelease
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'androidx.webkit:webkit:1.10.0'
+          }
+          EOF
 
-      - name: Build Signed Release APK
+          cat << EOF > app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">${{ inputs.app_name }}</string>
+          </resources>
+          EOF
+
+          cat << EOF > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:usesCleartextTraffic="true"
+                  android:hardwareAccelerated="true"
+                  android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="${{ inputs.orientation }}"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/wrapper/webview/MainActivity.java
+          package com.wrapper.webview;
+
+          import android.annotation.SuppressLint;
+          import android.app.Activity;
+          import android.app.DownloadManager;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.CookieManager;
+          import android.webkit.DownloadListener;
+          import android.webkit.GeolocationPermissions;
+          import android.webkit.PermissionRequest;
+          import android.webkit.URLUtil;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Toast;
+          import androidx.appcompat.app.AppCompatActivity;
+
+          public class MainActivity extends AppCompatActivity {
+              private WebView webView;
+              private ValueCallback<Uri[]> filePathCallback;
+              private static final int FILE_CHOOSER_RESULT_CODE = 1001;
+
+              @SuppressLint("SetJavaScriptEnabled")
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  boolean isFullscreen = Boolean.parseBoolean("${{ inputs.fullscreen }}");
+                  if (isFullscreen) {
+                      getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                      getWindow().getDecorView().setSystemUiVisibility(
+                          View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                          View.SYSTEM_UI_FLAG_FULLSCREEN |
+                          View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                      );
+                  }
+
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setDatabaseEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+                  settings.setAllowFileAccessFromFileURLs(true);
+                  settings.setAllowUniversalAccessFromFileURLs(true);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+                  settings.setLoadWithOverviewMode(true);
+                  settings.setUseWideViewPort(true);
+                  settings.setSupportZoom(true);
+                  settings.setBuiltInZoomControls(true);
+                  settings.setDisplayZoomControls(false);
+                  settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+
+                  CookieManager.getInstance().setAcceptCookie(true);
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+
+                  webView.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          String url = request.getUrl().toString();
+                          if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
+                              return false;
+                          }
+                          try {
+                              Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                              startActivity(intent);
+                          } catch (Exception e) {
+                          }
+                          return true;
+                      }
+                  });
+
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onPermissionRequest(final PermissionRequest request) {
+                          runOnUiThread(() -> request.grant(request.getResources()));
+                      }
+
+                      @Override
+                      public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                          callback.invoke(origin, true, false);
+                      }
+
+                      @Override
+                      public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                          MainActivity.this.filePathCallback = filePathCallback;
+                          Intent intent = fileChooserParams.createIntent();
+                          try {
+                              startActivityForResult(intent, FILE_CHOOSER_RESULT_CODE);
+                          } catch (Exception e) {
+                              MainActivity.this.filePathCallback = null;
+                              return false;
+                          }
+                          return true;
+                      }
+                  });
+
+                  webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+                      try {
+                          DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                          request.setMimeType(mimeType);
+                          String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                          request.setTitle(fileName);
+                          request.setDescription("Downloading file...");
+                          request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                          request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                          DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                          if (dm != null) {
+                              dm.enqueue(request);
+                              Toast.makeText(getApplicationContext(), "Mengunduh " + fileName, Toast.LENGTH_SHORT).show();
+                          }
+                      } catch (Exception e) {
+                          Toast.makeText(getApplicationContext(), "Gagal mengunduh file", Toast.LENGTH_SHORT).show();
+                      }
+                  });
+
+                  String mode = "${{ inputs.mode }}";
+                  if ("url".equals(mode)) {
+                      webView.loadUrl("${{ inputs.target_url }}");
+                  } else {
+                      webView.loadUrl("file:///android_asset/index.html");
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  if (requestCode == FILE_CHOOSER_RESULT_CODE && filePathCallback != null) {
+                      Uri[] results = null;
+                      if (resultCode == Activity.RESULT_OK && data != null && data.getDataString() != null) {
+                          results = new Uri[]{Uri.parse(data.getDataString())};
+                      }
+                      filePathCallback.onReceiveValue(results);
+                      filePathCallback = null;
+                  } else {
+                      super.onActivityResult(requestCode, resultCode, data);
+                  }
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+      - name: Initialize Gradle Wrapper & Build Signed APK
         run: |
-          gradle assembleRelease
+          gradle wrapper --gradle-version 8.4
+          chmod +x gradlew
+          ./gradlew assembleRelease
 
       - name: Rename Output APK
         run: |
           SAFE_NAME=$(echo "${{ inputs.app_name }}" | tr -cd '[:alnum:]_-')
           if [ -z "$SAFE_NAME" ]; then SAFE_NAME="App"; fi
-          SAFE_VER=$(echo "${{ inputs.version_name }}" | tr -cd '[:alnum:]._-')
-          if [ -z "$SAFE_VER" ]; then SAFE_VER="1.0.0"; fi
-          cp app/build/outputs/apk/release/app-release.apk "${SAFE_NAME}-v${SAFE_VER}.apk"
-          echo "APK_FILENAME=${SAFE_NAME}-v${SAFE_VER}.apk" >> $GITHUB_ENV
+          cp app/build/outputs/apk/release/app-release.apk "${SAFE_NAME}.apk"
+          echo "APK_FILENAME=${SAFE_NAME}.apk" >> $GITHUB_ENV
 
       - name: Publish Release with Direct APK Download
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ inputs.build_id }}
-          name: "${{ inputs.app_name }} v${{ inputs.version_name }} (Build ${{ inputs.build_id }})"
-          body: "Dibangun otomatis menggunakan APK Factory (versionCode: ${{ inputs.version_code }})."
+          name: "${{ inputs.app_name }} (Build ${{ inputs.build_id }})"
+          body: "Dibangun otomatis menggunakan APK Factory."
           files: ${{ env.APK_FILENAME }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
