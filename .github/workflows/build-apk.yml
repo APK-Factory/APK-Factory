@@ -11,6 +11,14 @@ on:
         description: 'Package Name'
         required: true
         default: 'com.apkfactory.app'
+      version_name:
+        description: 'Version Name'
+        required: false
+        default: '1.0.0'
+      version_code:
+        description: 'Version Code'
+        required: false
+        default: '1'
       mode:
         description: 'Content Mode (html or url)'
         required: true
@@ -64,6 +72,8 @@ jobs:
         env:
           INPUT_APP_NAME: ${{ inputs.app_name }}
           INPUT_PACKAGE_NAME: ${{ inputs.package_name }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_TARGET_URL: ${{ inputs.target_url }}
           INPUT_ORIENTATION: ${{ inputs.orientation }}
@@ -95,6 +105,11 @@ jobs:
 
           app_name = saxutils.escape(os.environ.get('INPUT_APP_NAME', 'My Web App'))
           pkg_name = os.environ.get('INPUT_PACKAGE_NAME', 'com.apkfactory.app')
+          ver_name = os.environ.get('INPUT_VERSION_NAME', '1.0.0').replace('"', '')
+          try:
+              ver_code = max(1, int(os.environ.get('INPUT_VERSION_CODE', '1')))
+          except ValueError:
+              ver_code = 1
           mode = os.environ.get('INPUT_MODE', 'html')
           target_url = os.environ.get('INPUT_TARGET_URL', 'https://example.com').replace('\\', '\\\\').replace('"', '\\"')
           orientation = os.environ.get('INPUT_ORIENTATION', 'unspecified')
@@ -146,8 +161,8 @@ jobs:
                           applicationId "{pkg_name}"
                           minSdk 23
                           targetSdk 34
-                          versionCode 1
-                          versionName "1.0"
+                          versionCode {ver_code}
+                          versionName "{ver_name}"
                       }}
                       buildTypes {{
                           release {{
@@ -363,15 +378,17 @@ jobs:
         run: |
           SAFE_NAME=$(echo "${{ inputs.app_name }}" | tr -cd '[:alnum:]_-')
           if [ -z "$SAFE_NAME" ]; then SAFE_NAME="App"; fi
-          cp app/build/outputs/apk/release/app-release.apk "${SAFE_NAME}.apk"
-          echo "APK_FILENAME=${SAFE_NAME}.apk" >> $GITHUB_ENV
+          SAFE_VER=$(echo "${{ inputs.version_name }}" | tr -cd '[:alnum:]._-')
+          if [ -z "$SAFE_VER" ]; then SAFE_VER="1.0.0"; fi
+          cp app/build/outputs/apk/release/app-release.apk "${SAFE_NAME}-v${SAFE_VER}.apk"
+          echo "APK_FILENAME=${SAFE_NAME}-v${SAFE_VER}.apk" >> $GITHUB_ENV
 
       - name: Publish Release with Direct APK Download
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ inputs.build_id }}
-          name: "${{ inputs.app_name }} (Build ${{ inputs.build_id }})"
-          body: "Dibangun otomatis menggunakan APK Factory."
+          name: "${{ inputs.app_name }} v${{ inputs.version_name }} (Build ${{ inputs.build_id }})"
+          body: "Dibangun otomatis menggunakan APK Factory (versionCode: ${{ inputs.version_code }})."
           files: ${{ env.APK_FILENAME }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
