@@ -81,19 +81,19 @@
     <!-- Main Container -->
     <main class="max-w-3xl mx-auto px-4 pt-6 space-y-6">
 
-        <!-- Status Alert Banner -->
+        <!-- Status Alert Banner (If GitHub not configured) -->
         <div id="setupBanner" class="glass-card rounded-2xl p-4 border-l-4 border-l-amber-500 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="space-y-1">
                 <h2 class="text-sm font-semibold text-amber-400 flex items-center gap-1.5">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Hubungkan Token GitHub (Cukup Sekali)
+                    Mesin Build Belum Terhubung
                 </h2>
                 <p class="text-xs text-slate-400 leading-relaxed">
-                    Masukkan Token GitHub kamu di menu <b>Setup GitHub</b> (disimpan aman di memori HP/APK, sehingga aman dibungkus menjadi APK tanpa terdeteksi GitHub Push Protection).
+                    Hubungkan akun GitHub kamu sekali saja. Web ini akan otomatis membuatkan seluruh file proyek Android SDK & Gradle di repository-mu.
                 </p>
             </div>
             <button onclick="toggleModal('setupModal')" class="shrink-0 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs rounded-xl transition">
-                Setup Sekarang
+                Hubungkan Sekarang
             </button>
         </div>
 
@@ -109,12 +109,12 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1.5">Nama Aplikasi (Muncul di HP)</label>
-                    <input type="text" id="appName" value="APK Factory" placeholder="Contoh: Kalkulator Pro" oninput="autoPackageName()"
+                    <input type="text" id="appName" value="My Web App" placeholder="Contoh: Kalkulator Pro" oninput="autoPackageName()"
                         class="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-brand-500 transition">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1.5">Package Name (ID Unik)</label>
-                    <input type="text" id="packageName" value="com.apkfactory.builder" placeholder="com.nama.aplikasi"
+                    <input type="text" id="packageName" value="com.apkfactory.mywebapp" placeholder="com.nama.aplikasi"
                         class="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-300 focus:outline-none focus:border-brand-500 transition">
                 </div>
             </div>
@@ -171,12 +171,9 @@
 
             <!-- Panel 1: Paste Kode HTML -->
             <div id="panel-code" class="space-y-2">
-                <div class="flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center justify-between">
                     <label class="text-xs text-slate-400">Tempel kode HTML lengkap (CSS & JS di dalamnya otomatis jalan):</label>
-                    <div class="flex items-center gap-3">
-                        <button type="button" onclick="useSelfAsHtml()" class="text-[11px] font-semibold text-emerald-400 hover:underline">Bungkus APK Factory Ini</button>
-                        <button type="button" onclick="insertSampleHtml()" class="text-[11px] text-slate-400 hover:underline">Contoh HTML</button>
-                    </div>
+                    <button type="button" onclick="insertSampleHtml()" class="text-[11px] text-brand-400 hover:underline">Isi Contoh HTML</button>
                 </div>
                 <textarea id="rawHtmlInput" rows="8" placeholder="<!DOCTYPE html>&#10;<html>&#10;<head><title>App</title></head>&#10;<body>&#10;  <h1>Halo Dunia!</h1>&#10;</body>&#10;</html>"
                     class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs font-mono text-emerald-300 focus:outline-none focus:border-brand-500 custom-scrollbar"></textarea>
@@ -239,7 +236,7 @@
                 <div class="p-3.5 rounded-xl bg-brand-500/10 border border-brand-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <p class="text-sm font-bold text-brand-400">🎉 APK Berhasil Dirakit!</p>
-                        <p class="text-xs text-slate-300">File sudah ditandatangani (Signed Release APK) dan siap instal di Android.</p>
+                        <p class="text-xs text-slate-300">File sudah ditandatangani (Signed Debug APK) dan siap instal di Android.</p>
                     </div>
                     <a id="downloadApkLink" href="#" target="_blank"
                         class="shrink-0 px-5 py-2.5 bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold text-xs rounded-xl text-center shadow-lg transition flex items-center justify-center gap-1.5">
@@ -272,24 +269,28 @@
             </div>
 
             <div class="text-xs text-slate-300 space-y-2 bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
-                <p class="font-semibold text-brand-400">Keamanan & Penyimpanan Lokal:</p>
-                <p class="text-slate-400">Token disimpan hanya di penyimpanan lokal perangkatmu (<code class="text-slate-200">localStorage</code>) agar aman saat kamu membungkus aplikasi ini menjadi APK.</p>
+                <p class="font-semibold text-brand-400">Cara Cepat (Cukup 1 Menit):</p>
+                <ol class="list-decimal list-inside space-y-1 text-slate-400">
+                    <li>Buat <b>1 Repository kosong</b> di GitHub (misal nama: <code class="text-slate-200">apk-factory</code>, boleh Private).</li>
+                    <li>Buka <a href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=APK-Factory" target="_blank" class="text-brand-400 underline font-medium">Link Buat Token GitHub Ini</a>, klik <b>Generate token</b>, lalu copy token-nya (<code class="text-slate-200">ghp_...</code>).</li>
+                    <li>Masukkan data di bawah, lalu klik <b>Simpan & Instal Template Android</b>.</li>
+                </ol>
             </div>
 
             <div class="space-y-3">
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1">Username GitHub</label>
-                    <input type="text" id="ghOwner" value="APK-Factory" placeholder="contoh: APK-Factory"
+                    <input type="text" id="ghOwner" placeholder="contoh: budisantoso"
                         class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-brand-500">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1">Nama Repository</label>
-                    <input type="text" id="ghRepo" value="APK-Factory" placeholder="contoh: APK-Factory"
+                    <input type="text" id="ghRepo" placeholder="contoh: apk-factory"
                         class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-brand-500">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1">GitHub Personal Access Token (Classic)</label>
-                    <input type="password" id="ghToken" placeholder="Tempel token ghp_... kamu di sini"
+                    <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
                         class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-brand-500">
                 </div>
             </div>
@@ -298,7 +299,7 @@
 
             <div class="flex gap-2.5 pt-2">
                 <button id="initRepoBtn" onclick="initializeGitHubRepo()" class="flex-1 py-2.5 px-4 bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold text-xs rounded-xl transition">
-                    Simpan & Perbarui Template Android
+                    Simpan & Instal Template Android
                 </button>
             </div>
         </div>
@@ -314,16 +315,16 @@
         let timerInterval = null;
         let pollInterval = null;
 
+        // Load saved GitHub credentials on startup
         window.addEventListener('DOMContentLoaded', () => {
-            const owner = localStorage.getItem('gh_owner') || 'APK-Factory';
-            const repo = localStorage.getItem('gh_repo') || 'APK-Factory';
-            const token = localStorage.getItem('gh_token') || '';
+            const owner = localStorage.getItem('gh_owner');
+            const repo = localStorage.getItem('gh_repo');
+            const token = localStorage.getItem('gh_token');
 
-            document.getElementById('ghOwner').value = owner;
-            document.getElementById('ghRepo').value = repo;
-            document.getElementById('ghToken').value = token;
-
-            if (token && localStorage.getItem('gh_provisioned') === 'true') {
+            if (owner && repo && token) {
+                document.getElementById('ghOwner').value = owner;
+                document.getElementById('ghRepo').value = repo;
+                document.getElementById('ghToken').value = token;
                 document.getElementById('setupBanner').classList.add('hidden');
                 document.getElementById('historySection').classList.remove('hidden');
                 fetchRecentReleases();
@@ -354,25 +355,6 @@
             const name = document.getElementById('appName').value.trim();
             const clean = name.toLowerCase().replace(/[^a-z0-9]/g, '') || 'myapp';
             document.getElementById('packageName').value = `com.apkfactory.${clean}`;
-        }
-
-        // Ambil source code bersih dari halaman APK Factory ini sendiri (tanpa token sensitif)
-        function useSelfAsHtml() {
-            const clone = document.documentElement.cloneNode(true);
-            // Bersihkan nilai input runtime agar bersih
-            const tokenInput = clone.querySelector('#ghToken');
-            if (tokenInput) tokenInput.setAttribute('value', '');
-            const rawInput = clone.querySelector('#rawHtmlInput');
-            if (rawInput) rawInput.textContent = '';
-            const statusCard = clone.querySelector('#buildStatusCard');
-            if (statusCard) statusCard.classList.add('hidden');
-            const setupBanner = clone.querySelector('#setupBanner');
-            if (setupBanner) setupBanner.classList.remove('hidden');
-
-            const fullHtml = '<!DOCTYPE html>\n' + clone.outerHTML;
-            document.getElementById('rawHtmlInput').value = fullHtml;
-            document.getElementById('appName').value = 'APK Factory';
-            document.getElementById('packageName').value = 'com.apkfactory.builder';
         }
 
         function insertSampleHtml() {
@@ -419,6 +401,7 @@
             reader.onload = (e) => {
                 const img = new Image();
                 img.onload = () => {
+                    // Resize to 192x192 PNG via canvas to ensure valid Android mipmap format
                     const canvas = document.createElement('canvas');
                     canvas.width = 192;
                     canvas.height = 192;
@@ -497,7 +480,7 @@
             localStorage.setItem('gh_token', token);
 
             btn.disabled = true;
-            btn.textContent = 'Memperbarui Template Android...';
+            btn.textContent = 'Menginstal Template Android ke GitHub...';
             feedback.className = 'text-xs p-3 rounded-xl bg-blue-500/20 text-blue-300 border border-blue-500/40 block';
             feedback.textContent = 'Memeriksa akses repository...';
 
@@ -507,6 +490,7 @@
 
                 feedback.textContent = 'Mengunggah GitHub Actions Workflow (.github/workflows/build-apk.yml)...';
 
+                // Complete GitHub Actions Workflow that dynamically generates a full Android Project, compiles APK with Gradle, and publishes a GitHub Release
                 const workflowYaml = `name: Build Android APK
 
 on:
@@ -567,18 +551,20 @@ jobs:
           mkdir -p app/src/main/res/mipmap-xxxhdpi
           mkdir -p app/src/main/assets
 
-          if [ -f "payload/index.b64" ]; then
-            base64 -d payload/index.b64 > app/src/main/assets/index.html
-          elif [ -f "payload/index.html" ]; then
+          # Copy HTML payload if exists
+          if [ -f "payload/index.html" ]; then
             cp payload/index.html app/src/main/assets/index.html
           fi
 
+          # Copy Custom Icon if exists
           if [ -f "payload/icon.png" ]; then
             cp payload/icon.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           else
+            # Generate valid 1x1 fallback PNG if no icon uploaded
             echo "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" | base64 -d > app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           fi
 
+          # Create settings.gradle
           cat << 'EOF' > settings.gradle
           pluginManagement {
               repositories {
@@ -598,18 +584,21 @@ jobs:
           include ':app'
           EOF
 
+          # Create root build.gradle
           cat << 'EOF' > build.gradle
           plugins {
               id 'com.android.application' version '8.2.2' apply false
           }
           EOF
 
+          # Create gradle.properties
           cat << 'EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           android.useAndroidX=true
           android.nonTransitiveRClass=true
           EOF
 
+          # Create app/build.gradle
           cat << EOF > app/build.gradle
           plugins {
               id 'com.android.application'
@@ -642,12 +631,14 @@ jobs:
           }
           EOF
 
+          # Create strings.xml
           cat << EOF > app/src/main/res/values/strings.xml
           <resources>
               <string name="app_name">\${{ inputs.app_name }}</string>
           </resources>
           EOF
 
+          # Create AndroidManifest.xml
           cat << EOF > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -680,6 +671,7 @@ jobs:
           </manifest>
           EOF
 
+          # Create MainActivity.java with full WebView capabilities (JS, DOM Storage, File Chooser, Back Button, Fullscreen, Downloads)
           cat << 'EOF' > app/src/main/java/com/wrapper/webview/MainActivity.java
           package com.wrapper.webview;
 
@@ -759,6 +751,7 @@ jobs:
                               Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                               startActivity(intent);
                           } catch (Exception e) {
+                              // Ignore unhandled external schemes
                           }
                           return true;
                       }
@@ -870,12 +863,11 @@ jobs:
                     repo,
                     '.github/workflows/build-apk.yml',
                     toBase64(workflowYaml),
-                    'Update APK Factory Workflow with Safe Payload Decoding'
+                    'Setup APK Factory Android Build Workflow'
                 );
 
-                localStorage.setItem('gh_provisioned', 'true');
                 feedback.className = 'text-xs p-3 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 block';
-                feedback.textContent = '✅ Berhasil diperbarui! Sekarang siap merakit APK tanpa kendala.';
+                feedback.textContent = '✅ Berhasil! Mesin Android SDK & Gradle siap digunakan.';
                 document.getElementById('setupBanner').classList.add('hidden');
                 document.getElementById('historySection').classList.remove('hidden');
 
@@ -889,7 +881,7 @@ jobs:
                 feedback.textContent = `❌ Gagal: ${err.message}`;
             } finally {
                 btn.disabled = false;
-                btn.textContent = 'Simpan & Perbarui Template Android';
+                btn.textContent = 'Simpan & Instal Template Android';
             }
         }
 
@@ -906,9 +898,9 @@ jobs:
         }
 
         async function startBuildProcess() {
-            const owner = localStorage.getItem('gh_owner') || document.getElementById('ghOwner').value.trim();
-            const repo = localStorage.getItem('gh_repo') || document.getElementById('ghRepo').value.trim();
-            const token = localStorage.getItem('gh_token') || document.getElementById('ghToken').value.trim();
+            const owner = localStorage.getItem('gh_owner');
+            const repo = localStorage.getItem('gh_repo');
+            const token = localStorage.getItem('gh_token');
 
             if (!owner || !repo || !token) {
                 toggleModal('setupModal');
@@ -945,6 +937,7 @@ jobs:
                 buildMode = 'url';
             }
 
+            // Reset UI
             const buildBtn = document.getElementById('buildBtn');
             const statusCard = document.getElementById('buildStatusCard');
             const downloadSec = document.getElementById('downloadSection');
@@ -960,6 +953,7 @@ jobs:
             document.getElementById('buildLogs').innerHTML = '';
             document.getElementById('statusTitle').textContent = 'Mengirim data ke server build...';
 
+            // Start timer
             clearInterval(timerInterval);
             clearInterval(pollInterval);
             let seconds = 0;
@@ -974,9 +968,8 @@ jobs:
 
             try {
                 if (buildMode === 'html') {
-                    appendLog('Mengenkripsi & mengunggah payload HTML...');
-                    const encodedHtml = toBase64(htmlPayload);
-                    await putRepoFile(owner, repo, 'payload/index.b64', toBase64(encodedHtml), `Upload encoded payload for build ${buildId}`);
+                    appendLog('Mengunggah kode HTML ke payload/index.html...');
+                    await putRepoFile(owner, repo, 'payload/index.html', toBase64(htmlPayload), `Upload HTML for build ${buildId}`);
                     progressBar.style.width = '30%';
                 }
 
@@ -999,6 +992,7 @@ jobs:
                         build_id: buildId
                     }
                 }).catch(async (err) => {
+                    // Fallback if default branch is 'master' instead of 'main'
                     if (err.message.includes('No ref found')) {
                         await githubRequest(`/repos/${owner}/${repo}/actions/workflows/build-apk.yml/dispatches`, 'POST', {
                             ref: 'master',
@@ -1021,6 +1015,7 @@ jobs:
                 document.getElementById('statusTitle').textContent = 'Merakit APK di Cloud (Estimasi ±2 menit)...';
                 appendLog(`Build ID #${buildId} masuk antrean Gradle. Mohon tunggu...`);
 
+                // Poll for Release creation matching tag `build-${buildId}`
                 let fakeProgress = 50;
                 pollInterval = setInterval(async () => {
                     try {
@@ -1050,6 +1045,7 @@ jobs:
                             }
                         }
                     } catch (pollErr) {
+                        // Release not yet created, keep polling
                     }
                 }, 6000);
 
@@ -1072,8 +1068,8 @@ jobs:
         }
 
         async function fetchRecentReleases() {
-            const owner = localStorage.getItem('gh_owner') || document.getElementById('ghOwner').value.trim();
-            const repo = localStorage.getItem('gh_repo') || document.getElementById('ghRepo').value.trim();
+            const owner = localStorage.getItem('gh_owner');
+            const repo = localStorage.getItem('gh_repo');
             if (!owner || !repo) return;
 
             try {
